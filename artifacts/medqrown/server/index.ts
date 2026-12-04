@@ -14,6 +14,7 @@ import { migrateStage9 } from "./stage9-migration";
 import { migrateStage10 } from "./stage10-migration";
 import { migrateStage11 } from "./stage11-migration";
 import { migrateTimetable } from "./timetable";
+import { migrateCatLinks } from "./cat-links";
 import { lockDownDataApi } from "./data-api-lockdown";
 import { submitDueStage6Attempts } from "./stage6";
 import { sendDueRenewalReminders } from "./stage5";
@@ -38,7 +39,7 @@ const jsonParser = express.json({ verify: keepRawBody });
 // Bulk question imports and JSON updates can carry hundreds of long questions, so they get a
 // larger body limit than the 100kb default used everywhere else.
 const bulkImportJsonParser = express.json({ limit: "10mb", verify: keepRawBody });
-const BULK_IMPORT_PATH = /^\/api\/exams\/[^/]+\/questions\/bulk(-update)?$/;
+const BULK_IMPORT_PATH = /^\/api\/(exams\/[^/]+\/questions\/bulk(-update)?|admin\/exams\/\d+\/cat-links(\/preview)?)$/;
 
 app.use((req, res, next) =>
   req.method === "POST" && BULK_IMPORT_PATH.test(req.path)
@@ -95,6 +96,7 @@ app.use((req, res, next) => {
   await migrateStage10();
   await migrateStage11();
   await migrateTimetable();
+  await migrateCatLinks();
   await migrateMembershipPeriods();
   await migrateDemo();
   await ensureCurrentAndNextCohorts();

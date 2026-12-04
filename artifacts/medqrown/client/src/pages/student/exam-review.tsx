@@ -67,9 +67,11 @@ export default function StudentResults() {
     },
   });
 
+  // Pay-per-CAT link sessions see this one page only: no dashboard or portal to go back to.
+  const viaLink = !!session?.viaLink;
   const handleLogout = async () => {
     await apiRequest("POST", "/api/student/logout");
-    setLocation("/portal");
+    setLocation(viaLink ? "/cat/done" : "/portal");
   };
 
   const handlePrint = () => {
@@ -132,9 +134,11 @@ export default function StudentResults() {
                 <p className="text-xs text-muted-foreground">Welcome, {session?.studentName}</p>
               </div>
             </div>
-            <Button variant="outline" size="sm" onClick={() => setLocation("/student/dashboard")} className="gap-1.5">
-              <ArrowLeft className="w-3.5 h-3.5" />Back to dashboard
-            </Button>
+            {!viaLink && (
+              <Button variant="outline" size="sm" onClick={() => setLocation("/student/dashboard")} className="gap-1.5">
+                <ArrowLeft className="w-3.5 h-3.5" />Back to dashboard
+              </Button>
+            )}
           </div>
         </header>
 
@@ -171,7 +175,7 @@ export default function StudentResults() {
     ? { title: "Excellent work", note: "You've got a strong grip on this material." }
     : percentage >= 50
       ? { title: "Solid effort", note: "Review the questions you missed to lock them in." }
-      : { title: "Every attempt counts", note: "Go through the answers below — we'll cover the tricky ones at Saturday revision." };
+      : { title: "Every attempt counts", note: viaLink ? "Go through the answers below to see where the marks went." : "Go through the answers below — we'll cover the tricky ones at Saturday revision." };
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-background to-primary/3">
@@ -184,9 +188,11 @@ export default function StudentResults() {
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setLocation("/student/dashboard")} className="gap-1.5" data-testid="button-back-dashboard">
-              <ArrowLeft className="w-3.5 h-3.5" />Back
-            </Button>
+            {!viaLink && (
+              <Button variant="outline" size="sm" onClick={() => setLocation("/student/dashboard")} className="gap-1.5" data-testid="button-back-dashboard">
+                <ArrowLeft className="w-3.5 h-3.5" />Back
+              </Button>
+            )}
             {results?.released && (
               <Button variant="outline" size="sm" onClick={handlePrint} className="gap-1.5" data-testid="button-print">
                 <Printer className="w-3.5 h-3.5" />
@@ -195,7 +201,7 @@ export default function StudentResults() {
             )}
             <Button variant="outline" size="sm" onClick={handleLogout} className="gap-1.5" data-testid="button-logout">
               <LogOut className="w-3.5 h-3.5" />
-              Logout
+              {viaLink ? "Done" : "Logout"}
             </Button>
           </div>
         </div>
@@ -221,13 +227,17 @@ export default function StudentResults() {
               <div>
                 <h2 className="text-xl font-bold">Exam submitted</h2>
                 <p className="text-muted-foreground max-w-sm mx-auto mt-1" data-testid="text-waiting-message">
-                  Your answers are saved. Results appear here once your tutors release them — we'll notify you.
+                  {viaLink
+                    ? "Your answers are saved. Your results will show here once they're released: open the same link from your email and enter your registration number again."
+                    : "Your answers are saved. Results appear here once your tutors release them — we'll notify you."}
                 </p>
               </div>
-              <div className="flex flex-wrap justify-center gap-2 pt-2">
-                <Button onClick={() => setLocation("/student/dashboard")}>Back to dashboard</Button>
-                <Button variant="outline" onClick={() => setLocation("/student/results")}>My results</Button>
-              </div>
+              {!viaLink && (
+                <div className="flex flex-wrap justify-center gap-2 pt-2">
+                  <Button onClick={() => setLocation("/student/dashboard")}>Back to dashboard</Button>
+                  <Button variant="outline" onClick={() => setLocation("/student/results")}>My results</Button>
+                </div>
+              )}
             </CardContent>
           </Card>
         ) : (

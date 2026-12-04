@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 import { MedQrownBrand } from "@/components/MedQrownBrand";
 import { AnalyticsTab } from "@/components/admin/analytics-tab";
+import { CatLinksTab } from "@/components/admin/cat-links-tab";
+import { Link2 } from "lucide-react";
 import { TEXT_LIMITS } from "@/lib/text-limits";
 import { ExamTimerFields, type TimerMode } from "@/components/admin/exam-timer-fields";
 import { toNairobiInput } from "@/lib/datetime";
@@ -123,6 +125,9 @@ export default function AdminExamDetail() {
             <TabsTrigger value="setup" className="text-xs gap-1" data-testid="tab-setup">
               <Settings className="w-3 h-3" />Setup
             </TabsTrigger>
+            <TabsTrigger value="cat-links" className="text-xs gap-1" data-testid="tab-cat-links">
+              <Link2 className="w-3 h-3" />CAT links
+            </TabsTrigger>
             <TabsTrigger value="marking" className="text-xs gap-1" data-testid="tab-marking">
               <Brain className="w-3 h-3" />Marking
             </TabsTrigger>
@@ -147,6 +152,9 @@ export default function AdminExamDetail() {
           </TabsContent>
           <TabsContent value="setup">
             <SetupTab exam={exam} examId={examId} />
+          </TabsContent>
+          <TabsContent value="cat-links">
+            <CatLinksTab examId={examId} />
           </TabsContent>
           <TabsContent value="marking">
             <div className="space-y-6">

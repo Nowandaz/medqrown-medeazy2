@@ -17,6 +17,8 @@ const SUBTITLES: Record<string, string> = {
   announcement: "Class announcement",
   waitlist_registration_open: "Registration is open",
   password_reset: "Student Portal — Password Reset",
+  cat_access_link: "Your CAT link",
+  cat_results_link: "Your CAT results",
 };
 
 /** Which variable holds the email's main link, and the button label for it. */
@@ -27,6 +29,8 @@ const PRIMARY_LINK: Record<string, [string, string]> = {
   renewal_last_day: ["renew_link", "Renew now"],
   announcement: ["announcement_link", "Open link"],
   waitlist_registration_open: ["renew_link", "Sign up now"],
+  cat_access_link: ["access_link", "Open my CAT"],
+  cat_results_link: ["access_link", "See my results"],
 };
 
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (c) =>

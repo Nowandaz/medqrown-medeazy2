@@ -10,6 +10,7 @@ import { Moon, Sun } from "lucide-react";
 import NotFound from "@/pages/not-found";
 import LandingPage from "@/pages/landing";
 import DemoPage from "@/pages/demo";
+import { CatLinkDonePage, CatLinkPage } from "@/pages/cat-link";
 import AdminLogin from "@/pages/admin/login";
 import AdminDashboard from "@/pages/admin/dashboard";
 import AdminExamDetail from "@/pages/admin/exam-detail";
@@ -114,6 +115,9 @@ function Router() {
       <Route path="/student/forgot-password" component={StudentForgotPassword} />
       <Route path="/student/reset-password" component={StudentResetPassword} />
       <Route path="/student/set-password/:token" component={StudentSetPassword} />
+      {/* Pay-per-CAT links: reg number in, straight to the exam, no portal. */}
+      <Route path="/cat/done" component={CatLinkDonePage} />
+      <Route path="/cat/:token" component={CatLinkPage} />
       <Route path="/student/instructions" component={StudentInstructions} />
       <Route path="/student/exam" component={StudentExam} />
       <Route path="/student/exam-review" component={StudentExamReview} />
