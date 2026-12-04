@@ -22,6 +22,7 @@ import { registerStage10Routes } from "./stage10";
 import { registerDemoRoutes } from "./demo";
 import { registerStage11Routes } from "./stage11";
 import { registerTimetableRoutes } from "./timetable";
+import { hasActiveCatLink, registerCatLinkRoutes } from "./cat-links";
 import { registerSubscriptionPauseRoutes } from "./subscription-pause";
 import { registerQuestionJsonUpdateRoutes } from "./question-json-update";
 import { sendLoggedEmail } from "./stage11-email";
@@ -145,6 +146,8 @@ export async function registerRoutes(
     if (!req.path.startsWith("/api/") || !req.body) return next();
     // Bulk question imports and JSON updates are exempt from per-field character limits.
     if (req.method === "POST" && /^\/api\/exams\/[^/]+\/questions\/bulk(-update)?$/.test(req.path)) return next();
+    // So is the pasted student list for pay-per-CAT links (hundreds of rows in one field).
+    if (req.method === "POST" && /^\/api\/admin\/exams\/\d+\/cat-links(\/preview)?$/.test(req.path)) return next();
     const oversizedField = findOversizedText(req.body);
     if (oversizedField) {
       return res.status(400).json({ message: `The ${oversizedField} field is too long. Please shorten it and try again.` });
@@ -411,10 +414,17 @@ export async function registerRoutes(
 
   const requireStudent = async (req: any, res: any, next: any) => {
     let studentId = req.session?.studentId;
-    if (!studentId && req.session?.examStudentId) {
+    // CAT-link sessions (pay-per-CAT) open their one exam only, never the portal.
+    if (!studentId && req.session?.examStudentId && !req.session?.catLinkId) {
       const examStudent = await storage.getExamStudent(req.session.examStudentId);
       studentId = examStudent?.studentId;
       if (studentId) req.session.studentId = studentId;
+    }
+    if (!studentId && req.session?.catLinkId && req.session?.examStudentId) {
+      // The one portal read a CAT-link session gets: the results of its own CAT.
+      const own = /^\/api\/student\/exams\/(\d+)\/results$/.exec(req.path);
+      const examStudent = own ? await storage.getExamStudent(req.session.examStudentId) : undefined;
+      if (examStudent && Number(own![1]) === examStudent.examId) studentId = examStudent.studentId;
     }
     if (!studentId) return res.status(401).json({ message: "Please sign in to continue" });
     const student = await storage.getStudent(studentId);
@@ -434,6 +444,7 @@ export async function registerRoutes(
   registerStage11Routes(app, requireAdmin);
   registerTimetableRoutes(app, requireAdmin, requireStudent);
   registerSubscriptionPauseRoutes(app, requireAdmin, requireStudent);
+  registerCatLinkRoutes(app, requireAdmin);
   registerStage4Routes(app, requireAdmin);
 
   // ── Stage 3: global cohorts, membership, classes, pricing and payments ─────
@@ -965,14 +976,19 @@ export async function registerRoutes(
     if (!exam) return { allowed: false, status: 404, message: "Exam not found" };
     if (exam.classId == null) return { allowed: true, exam };
     if (exam.status !== "active") return { allowed: false, status: 403, message: "This exam is not available" };
-    const { rows: classMembership } = await pool.query(
-      "SELECT 1 FROM medqrown_class_students WHERE class_id = $1 AND student_id = $2",
-      [exam.classId, studentId],
-    );
-    if (!classMembership[0]) return { allowed: false, status: 403, message: "You are not a member of this exam's class" };
-    const membership = await getMembership(studentId);
-    if (!membership || !["active", "grace"].includes(membership.status)) {
-      return { allowed: false, status: 403, message: "Renew to access this exam", code: "MEMBERSHIP_EXPIRED" };
+    // Pay-per-CAT: a CAT link replaces class membership and the subscription for this one exam.
+    const viaCatLink = await hasActiveCatLink(examId, studentId);
+    let membership: Awaited<ReturnType<typeof getMembership>> | undefined;
+    if (!viaCatLink) {
+      const { rows: classMembership } = await pool.query(
+        "SELECT 1 FROM medqrown_class_students WHERE class_id = $1 AND student_id = $2",
+        [exam.classId, studentId],
+      );
+      if (!classMembership[0]) return { allowed: false, status: 403, message: "You are not a member of this exam's class" };
+      membership = await getMembership(studentId);
+      if (!membership || !["active", "grace"].includes(membership.status)) {
+        return { allowed: false, status: 403, message: "Renew to access this exam", code: "MEMBERSHIP_EXPIRED" };
+      }
     }
     const now = Date.now();
     // Timed either for the whole exam (duration) or per question.
@@ -986,7 +1002,7 @@ export async function registerRoutes(
     if (new Date(exam.closesAt).getTime() <= now) {
       return { allowed: false, status: 403, message: "This exam is closed", code: "EXAM_CLOSED" };
     }
-    if (exam.opensAt) {
+    if (exam.opensAt && !viaCatLink) {
       const { rows: inPeriod } = await pool.query(
         `SELECT ${inMembershipPeriodSql("$1::timestamptz", "$2")} AS ok`,
         [exam.opensAt, studentId],
@@ -3585,6 +3601,7 @@ export async function registerRoutes(
     res.json({
       examStudentId: es.id,
       examId: es.examId,
+      viaLink: !!(req.session as any)?.catLinkId,
       studentName: student?.name,
       attemptStatus: es.attemptStatus,
     });
@@ -3622,7 +3639,9 @@ export async function registerRoutes(
       saqCount,
       attemptStatus: es.attemptStatus,
       // Approved reattempts extend the allowance, so "Attempt N of M" never exceeds M.
-      maxAttempts: (entitlement?.maxAttempts ?? exam.maxAttempts ?? 1) + (entitlement?.approvedReattempts ?? 0),
+      // Pay-per-CAT links are a single sitting.
+      maxAttempts: (req.session as any)?.catLinkId ? 1
+        : (entitlement?.maxAttempts ?? exam.maxAttempts ?? 1) + (entitlement?.approvedReattempts ?? 0),
       attemptsUsed: entitlement?.submittedAttempts ?? 0,
       instructions: exam.instructions ?? null,
     });
@@ -3646,6 +3665,15 @@ export async function registerRoutes(
     }
     const access = await studentExamAccess(initialExamStudent.examId, initialExamStudent.studentId);
     if (!access.allowed) return res.status(access.status || 403).json({ message: access.message, code: (access as any).code });
+    if ((req.session as any)?.catLinkId) {
+      // Pay-per-CAT links are one sitting: an unfinished attempt resumes, a submitted one is final.
+      const { rows: finished } = await pool.query(
+        `SELECT 1 FROM attempts a JOIN exam_students owner_es ON owner_es.id = a.exam_student_id
+          WHERE owner_es.exam_id = $1 AND owner_es.student_id = $2 AND a.status <> 'in_progress' LIMIT 1`,
+        [initialExamStudent.examId, initialExamStudent.studentId],
+      );
+      if (finished[0]) return res.status(403).json({ message: "You've already submitted this CAT", code: "ATTEMPT_LIMIT_REACHED" });
+    }
     await submitDueStage6Attempts();
     let es: { id: number; examId: number; studentId: number } | undefined;
     let attempt: any;

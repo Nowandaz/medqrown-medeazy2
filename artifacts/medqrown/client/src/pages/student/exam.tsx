@@ -25,6 +25,8 @@ export default function StudentExam() {
   // Full-screen "Time's up — submitting" state for automatic submission.
   const [autoSubmitting, setAutoSubmitting] = useState(false);
   const examIdRef = useRef<number | null>(null);
+  /** Signed in with a pay-per-CAT link: there is no portal to fall back to. */
+  const viaLinkRef = useRef(false);
   /** After submitting, show this exam's own page ("Submitted — results pending", or the results once released). */
   const goToSubmitted = useCallback(() => {
     setLocation(examIdRef.current ? `/student/exam-review?examId=${examIdRef.current}` : "/student/results");
@@ -201,6 +203,7 @@ export default function StudentExam() {
       const sessionRes = await fetch("/api/student/session", { credentials: "include" });
       if (!sessionRes.ok) { setLocation("/portal"); return; }
       const session = await sessionRes.json();
+      viaLinkRef.current = !!session.viaLink;
       if (session.attemptStatus === "submitted") { goToSubmitted(); return; }
 
       if (session.examId) examIdRef.current = Number(session.examId);
@@ -221,7 +224,7 @@ export default function StudentExam() {
       setLoading(false);
     } catch {
       toast({ title: "Error", description: "Failed to load exam", variant: "destructive" });
-      setLocation("/portal");
+      setLocation(viaLinkRef.current ? "/cat/done" : "/portal");
     }
   }, [setLocation, toast]);
 

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, serial, integer, boolean, timestamp, jsonb, real, index, uniqueIndex, primaryKey } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, serial, integer, boolean, timestamp, jsonb, real, index, uniqueIndex, primaryKey, unique } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -72,6 +72,7 @@ export const students = pgTable("students", {
   // Added by the startup migrations; declared here so drizzle-kit never drops them.
   phone: text("phone"),
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+  regNumber: text("reg_number"),
   createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
 });
 
@@ -90,6 +91,26 @@ export const studentSeenAnnouncements = pgTable("student_seen_announcements", {
   seenAt: timestamp("seen_at", { withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (table) => [
   primaryKey({ columns: [table.studentId, table.announcementKey] }),
+]);
+
+// Created by the startup migrations (cat-links.ts): pay-per-CAT access links, one per student per exam.
+export const catLinks = pgTable("medqrown_cat_links", {
+  id: serial("id").primaryKey(),
+  examId: integer("exam_id").notNull().references(() => exams.id, { onDelete: "cascade" }),
+  studentId: integer("student_id").notNull().references(() => students.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+  sendStatus: text("send_status"),
+  firstOpenedAt: timestamp("first_opened_at", { withTimezone: true }),
+  failedTries: integer("failed_tries").notNull().default(0),
+  lockedUntil: timestamp("locked_until", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  resultsSentAt: timestamp("results_sent_at", { withTimezone: true }),
+  createdBy: integer("created_by").references(() => admins.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (table) => [
+  unique().on(table.examId, table.studentId),
+  index("medqrown_cat_links_exam_idx").on(table.examId),
 ]);
 
 export const allowedEmailDomains = pgTable("allowed_email_domains", {
